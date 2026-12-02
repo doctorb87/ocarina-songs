@@ -1,5 +1,5 @@
 // Offline support for Back Rehab: serve from cache, refresh in the background.
-const CACHE = 'back-rehab-v2';
+const CACHE = 'back-rehab-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

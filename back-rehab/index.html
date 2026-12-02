@@ -157,6 +157,7 @@ input[type=range]{accent-color:var(--acc);width:160px}
   <div class="top"><h1>Settings</h1><button class="ib" id="setBack" aria-label="Done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button></div>
   <h2>Voice and sound</h2>
   <div class="row"><label for="sVoice">Spoken cues</label><input type="checkbox" id="sVoice"></div>
+  <div class="row"><label for="sVoiceSel">Voice<small>Premium or Enhanced voices sound most natural</small></label><select id="sVoiceSel" style="max-width:100%"></select></div>
   <div class="row"><label for="sRate">Speaking speed</label><input type="range" id="sRate" min="0.7" max="1.3" step="0.05"></div>
   <div class="row"><label for="sBeep">Countdown beeps<small>Last 3 seconds of each hold and rest</small></label><input type="checkbox" id="sBeep"></div>
   <div class="row"><span class="lb">Test</span><button class="lnk" id="sTest" style="margin:0">Play a sample cue</button></div>
@@ -193,7 +194,7 @@ const SESS={
  stretch:{name:'Stretches',when:'Every evening',items:['fig4','knee','slr','toe']},
  desk:{name:'Desk break',when:'Every 30 to 45 minutes of sitting',items:['stand']}
 };
-const DEF={voice:true,rate:1,beeps:true,ext:'Gentle',rot:'0',extras:false,o:{}};
+const DEF={voice:true,vname:'',rate:0.95,beeps:true,ext:'Gentle',rot:'0',extras:false,o:{}};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let S=Object.assign({},DEF,load('br-set',{}));S.o=S.o||{};
@@ -215,21 +216,21 @@ function build(sid){
  items(sid).forEach((id,i)=>{
   const e=ex(id),nm=exName(id,e),cue=exCue(id,e);
   const words=(nm+' '+cue).split(' ').length;
-  out.push({id,nm,cue,ph:'ready',lab:'Get ready',dur:Math.min(16,Math.max(8,Math.round(words/2.6)+3)),say:`${i?'Next. ':''}${nm}. ${cue}`,info:dose(e)});
+  out.push({id,nm,cue,ph:'ready',lab:'Get ready',dur:Math.min(16,Math.max(8,Math.round(words/2.6)+3)),say:`${i?'Next up, ':'First, '}${nm.replace(', ',' — ')}. ${cue}`,info:dose(e)});
   for(let s=1;s<=e.sets;s++){
    const st=e.sets>1?`Set ${s} of ${e.sets} · `:'';
-   if(s>1)out.push({id,nm,cue,ph:'rest',lab:'Rest',dur:e.setRest||30,say:`Rest. Set ${s} next.`,info:`Set ${s} of ${e.sets} next`});
+   if(s>1)out.push({id,nm,cue,ph:'rest',lab:'Rest',dur:e.setRest||30,say:`Nice work. Rest for ${e.setRest||30} seconds, then set ${s}.`,info:`Set ${s} of ${e.sets} next`});
    if(e.kind==='hold'){
     const sides=e.alt||[null],tot=e.reps*sides.length;let n=0;
     for(let r=1;r<=e.reps;r++)for(const sd of sides){n++;
-     out.push({id,nm,cue,ph:'work',lab:e.work||'Hold',dur:e.hold,say:sd?`${sd}. ${e.work||'Hold'}.`:`${r}. ${e.work||'Hold'}.`,info:`${st}Rep ${r} of ${e.reps}${sd?' · '+sd:''}`});
+     out.push({id,nm,cue,ph:'work',lab:e.work||'Hold',dur:e.hold,say:sd?`${sd}, and ${(e.work||'Hold').toLowerCase()}.`:`${r===e.reps?'Last one':r}, and ${(e.work||'Hold').toLowerCase()}.`,info:`${st}Rep ${r} of ${e.reps}${sd?' · '+sd:''}`});
      if(n<tot)out.push({id,nm,cue,ph:'relax',lab:e.relax||'Relax',dur:e.rest,say:`${e.relax||'Relax'}.`,info:`${st}Rep ${r} of ${e.reps}`});}
    }else if(e.kind==='tempo'){
     for(let r=1;r<=e.reps;r++)e.alt.forEach(sd=>out.push({id,nm,cue,ph:'work',lab:sd,dur:e.tempo,say:sd,info:`${st}Rep ${r} of ${e.reps}`}));
    }else{
     e.sides.forEach((sd,k)=>{
-     if(k)out.push({id,nm,cue,ph:'switch',lab:'Switch',dur:5,say:`Switch. ${sd}.`,info:`${st}${sd} next`});
-     out.push({id,nm,cue,ph:'work',lab:'Hold',dur:e.hold,say:`${k?'':sd+'. '}Hold.`,info:`${st}${sd}`});
+     if(k)out.push({id,nm,cue,ph:'switch',lab:'Switch',dur:5,say:`Lovely. Switch sides. ${sd}.`,info:`${st}${sd} next`});
+     out.push({id,nm,cue,ph:'work',lab:'Hold',dur:e.hold,say:`${k?'And hold.':sd+'. And hold.'}`,info:`${st}${sd}`});
     });
    }
   }
@@ -261,8 +262,13 @@ function show(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggl
 
 /* audio */
 let ac=null,voice=null,wl=null;
-function pickVoice(){try{const vs=speechSynthesis.getVoices();voice=vs.find(v=>v.lang==='en-GB'&&/Serena|Kate|Daniel|Martha/.test(v.name))||vs.find(v=>v.lang==='en-GB')||vs.find(v=>/^en/.test(v.lang))||null}catch(e){}}
-if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+const FEM=/Serena|Kate|Stephanie|Martha|Moira|Fiona|Karen|Samantha|Tessa|Veena|Ava|Allison|Susan|Victoria|Zoe|Nicky|Catherine|Joelle|Libby|Sonia|Maisie|Hazel|Female/i;
+const NOVELTY=/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Grandma|Grandpa|Rocko|Shelley|Flo\b|Eddy|Reed|Sandy|Deranged|Hysterical|Pipe/i;
+let VOICES=[];
+function rank(v){let r=0;const n=v.name+' '+v.voiceURI;if(/premium/i.test(n))r+=60;else if(/enhanced|natural|neural/i.test(n))r+=40;if(FEM.test(v.name))r+=30;if(v.lang==='en-GB')r+=20;else if(/en-(IE|AU|NZ)/.test(v.lang))r+=10;if(/Serena/i.test(v.name))r+=8;if(/Kate|Martha|Stephanie/i.test(v.name))r+=5;if(v.localService)r+=2;return r}
+function pickVoice(){try{VOICES=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)&&!NOVELTY.test(v.name)).sort((a,b)=>rank(b)-rank(a));voice=(S.vname&&VOICES.find(v=>v.name===S.vname))||VOICES[0]||null;fillVoices()}catch(e){}}
+function fillVoices(){const el=$('sVoiceSel');if(!el)return;el.innerHTML='<option value="">Best available</option>'+VOICES.map(v=>{const n=v.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');return `<option value="${n}">${n}${FEM.test(v.name)?' (female)':''} · ${v.lang}</option>`}).join('');el.value=S.vname||''}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;setTimeout(pickVoice,700)}
 let spoken=false,lastU=null;
 function speakNow(t){const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.lang='en-GB';u.rate=S.rate;u.volume=1;lastU=u;try{speechSynthesis.resume()}catch(e){}speechSynthesis.speak(u)}
 function say(t){if(!S.voice||!t||!('speechSynthesis' in window))return;try{
@@ -293,7 +299,7 @@ function go(i){
  if(!P)return;
  if(i>=P.steps.length){finish();return}
  P.i=Math.max(0,i);const s=P.steps[P.i];
- P.end=performance.now()+s.dur*1000;P.rem=s.dur;P.last=null;
+ P.end=performance.now()+s.dur*1000;P.rem=s.dur;P.last=null;P.half=false;
  if(s.ph==='work')beep(1175,.18);
  say(s.say);draw(s.dur);
 }
@@ -314,6 +320,7 @@ function tick(){
  const s=P.steps[P.i],rem=(P.end-performance.now())/1000;
  if(rem<=0){go(P.i+1);return}
  const c=Math.ceil(rem);
+ if(s.ph==='work'&&s.dur>=20&&!P.half&&rem<=s.dur/2){P.half=true;say('Halfway. Keep breathing.')}
  if(c<=3&&c!==P.last&&s.dur>=5){P.last=c;beep(660,.1)}
  draw(rem);
 }
@@ -334,7 +341,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* settings */
 function fld(id,f,lab,min,max,stp){const v=ex(id)[f];return `<div class="st"><span>${lab}</span><button data-e="${id}" data-f="${f}" data-d="${-stp}" data-min="${min}" data-max="${max}" aria-label="Less ${lab}">−</button><output>${v}${f==='hold'||f==='tempo'?'s':''}</output><button data-e="${id}" data-f="${f}" data-d="${stp}" data-min="${min}" data-max="${max}" aria-label="More ${lab}">+</button></div>`}
 function renderSet(){
- $('sVoice').checked=S.voice;$('sRate').value=S.rate;$('sBeep').checked=S.beeps;$('sExt').value=S.ext;$('sRot').value=S.rot;$('sExtra').checked=S.extras;
+ $('sVoice').checked=S.voice;$('sRate').value=S.rate;$('sBeep').checked=S.beeps;$('sExt').value=S.ext;$('sRot').value=S.rot;$('sExtra').checked=S.extras;fillVoices();
  $('exSet').innerHTML=Object.keys(EX).map(id=>{const e=ex(id);let f=fld(id,'sets','Sets',1,5,1);
   if(e.kind!=='timed')f+=fld(id,'reps',e.alt?'Reps each side':'Reps',1,30,1);
   if(e.kind==='hold')f+=fld(id,'hold','Hold',1,30,1);
@@ -345,6 +352,7 @@ function renderSet(){
 const keep=()=>save('br-set',S);
 $('sVoice').onchange=e=>{S.voice=e.target.checked;keep()};
 $('sRate').oninput=e=>{S.rate=+e.target.value;keep()};
+$('sVoiceSel').onchange=e=>{S.vname=e.target.value;keep();pickVoice();unlock();say('Hi Karina. This is how I sound.')};
 $('sBeep').onchange=e=>{S.beeps=e.target.checked;keep()};
 $('sExt').onchange=e=>{S.ext=e.target.value;keep();renderSet()};
 $('sRot').onchange=e=>{S.rot=e.target.value;keep();renderSet()};
